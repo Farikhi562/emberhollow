@@ -1,178 +1,98 @@
-/* Fitur Klan Emberhollow — panel klan lokal, dimuat setelah game utama. */
-(function () {
-  'use strict';
-  if (typeof window.ui !== 'function' || typeof window.add !== 'function' || typeof window.show !== 'function') return;
+(()=>{
+const now=()=>Date.now(),esc=s=>String(s??'').replace(/[<>&"]/g,''),ok=['Tutup',()=>{}];
+const army=()=>used()?true:(say('Latih pasukan dulu'),false);
+const area=(judul,isi,btn)=>show(`<h2>${judul}</h2><textarea id="tx" style="width:100%;height:90px;user-select:text">${esc('')}</textarea>`,btn)||($('#tx').value=isi);
+const val=()=>$('#tx').value.trim();
 
-  const KEY = 'emberhollow_klan_v1';
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const level = xp => 1 + Math.floor((xp || 0) / 500);
-  const progress = xp => Math.round(((xp || 0) % 500) / 5);
-  const SAMPLE = [
-    { name: 'Penjaga Bara', tag: 'BARA', xp: 820, members: [['Arka', 'Pemimpin', 640], ['Naya', 'Perwira', 520], ['Bima', 'Anggota', 310]] },
-    { name: 'Serikat Fajar', tag: 'FJAR', xp: 430, members: [['Laras', 'Pemimpin', 280], ['Damar', 'Anggota', 190]] },
-    { name: 'Kabut Utara', tag: 'KBTU', xp: 1260, members: [['Raka', 'Pemimpin', 910], ['Sari', 'Perwira', 760], ['Tio', 'Anggota', 540], ['Mira', 'Anggota', 420]] }
-  ];
+/* AI menyerang + perisai + log */
+function kena(p){const lose=p>=50,e=lose?Math.floor(S.e*p*.003):0,d=lose?Math.floor(S.d*p*.003):0;
+S.e-=e;S.d-=d;S.shield=now()+(lose?6e5:18e4);if(!lose)S.wins=(S.wins||0)+1;
+const n=NAMES[Math.random()*NAMES.length|0];S.log=[{n,p,e,d},...(S.log||[])].slice(0,6);save();
+return `${n}: hancur ${p}%, dicuri ${e} emas dan ${d} kristal`}
+function simRaid(){const old=bt,a=S.army;try{const n=2+th()*2;S.army={pike:n,moth:n,tank:th()>1?th():0};
+bt={raid:true,b:S.b.filter(ready).map(spawnB),u:[],fx:[],time:120,left:0,boost:.4+.1*th()};return plan().p}finally{bt=old;S.army=a}}
+const finish0=finish;finish=()=>{const baru=!bt.over;finish0();if(baru&&!bt.sim&&bt.ai)say(kena(pct()))};
+const home0=home;home=()=>{const kabur=bt&&bt.ai&&!bt.over?Math.max(pct(),simRaid()):null;home0();if(kabur!==null)say(kena(kabur))};
+let next=now()+18e4,kabar=had&&now()-S.t>18e5&&!(S.shield>now())?kena(simRaid()):'';
 
-  let data = load();
+/* log, balas dendam, pencapaian */
+function logSerang(){const l=S.log||[],m=l.find(x=>!x.balas);
+show(`<h2>Log serangan</h2><p>${l.map(x=>`${esc(x.n)}: ${+x.p}%, -${+x.e} emas`).join('<br>')||'Belum ada serangan.'}</p>`,
+[...(m?[['Balas dendam',()=>{if(!army())return;m.balas=1;const v=gen();v.name=esc(m.n);v.loot=Math.round(v.loot*1.5);startBattle(v)}]]:[]),ok])}
+const GOAL=[['10 bangunan',()=>S.b.filter(b=>b.k!='wall').length>=10,100],['Balai Api Lv3',()=>th()>=3,300],['100 piala',()=>(S.tr||0)>=100,250],['Tahan 3 serangan',()=>S.wins>=3,200]];
+function prestasi(){S.got=S.got||{};const siap=GOAL.map((g,i)=>i).filter(i=>!S.got[i]&&GOAL[i][1]());
+show(`<h2>Pencapaian</h2><p>${GOAL.map((g,i)=>`${S.got[i]?'✔':'○'} ${g[0]} (+${g[2]} kristal)`).join('<br>')}</p>`,
+[...(siap.length?[['Klaim',()=>{for(const i of siap){S.got[i]=1;S.d=Math.min(cap(),S.d+GOAL[i][2])}save();say('Hadiah diklaim')}]]:[]),ok])}
 
-  function load() {
-    try {
-      const v = JSON.parse(localStorage.getItem(KEY) || 'null');
-      return v && typeof v.name === 'string' && Array.isArray(v.members) ? v : null;
-    } catch (e) { return null; }
-  }
-  function persist() {
-    try {
-      if (data) localStorage.setItem(KEY, JSON.stringify(data));
-      else localStorage.removeItem(KEY);
-    } catch (e) { /* penyimpanan lokal tidak tersedia */ }
-  }
+/* klan (anggota bot) + desa teman */
+function klan(){if(!S.klan)return show('<h2>Buat klan</h2><input id="kn" maxlength="20" placeholder="Nama klan" style="user-select:text">',[['Buat',()=>{S.klan=esc($('#kn').value)||'Bara';save();klan()}],ok]);
+show(`<h2>Klan ${esc(S.klan)}</h2><p>Anggota: Raka (bot), Sinta (bot), Bimo (bot)</p>`,[
+['Minta bantuan',()=>{if(now()<(S.don||0))return say('Tunggu 10 menit');const n=Math.min(3,space()-used());if(n<1)return say('Barak penuh');S.army.moth=(S.army.moth||0)+n;S.don=now()+6e5;save();say(`Sinta (bot) kirim ${n} pemanah`)}],
+['Kode desaku',()=>area('Kirim kode ini ke teman',JSON.stringify(S.b.map(b=>[b.k,b.x,b.y,b.l])),[ok])],
+['Serang desa teman',()=>area('Tempel kode teman','',[['Serang',teman],ok])],ok])}
+function teman(){if(!army())return;try{const a=JSON.parse(val());
+if(a.length>400||!a.every(([k,x,y,l])=>Object.hasOwn(B,k)&&[x,y,l].every(Number.isInteger)&&x>=-6&&y>=-6&&x<24&&y<24&&l>=1&&l<=7))throw 0;
+a.sort((p,q)=>(q[0]=='core')-(p[0]=='core'));if(a[0][0]!='core')throw 0;const l=a[0][3];
+startBattle({list:a.map(([k,x,y,l])=>spawnB({k,x,y,l})),df:l-1,lv:l,name:'Desa teman',loot:0})}catch(e){say('Kode tidak valid')}}
 
-  const style = document.createElement('style');
-  style.textContent = `
-    #klan-btn{grid-column:1/-1;background:linear-gradient(#8b97ff,#4450c9);border-color:#20275f}
-    .kl{width:min(430px,84vw);max-height:68vh;overflow:auto;text-align:left;padding:2px 4px 6px}
-    .kl h2{font-size:28px;color:#ffd23a;margin:2px 0 4px;text-align:center}
-    .kl h3{font-size:16px;margin:14px 0 6px;color:#ffe2a6}
-    .kl p{margin:6px 0}
-    .kl-sub{font-size:13px;line-height:1.35;color:#e9e3d6;text-align:center}
-    .kl-msg{border-radius:10px;padding:7px 10px;margin:8px 0;font-size:13px;background:#ffffff14;border:1px solid #ffffff22}
-    .kl-msg:empty{display:none}
-    .kl-msg.ok{background:#2d7a3a;border-color:#79e08a}
-    .kl-msg.err{background:#8f2d2d;border-color:#ff8b8b}
-    .kl-create{display:grid;gap:4px;margin-top:8px}
-    .kl label{font-size:12px;color:#ffe2a6}
-    .kl input{box-sizing:border-box;width:100%;padding:9px 10px;border-radius:10px;border:2px solid #2b2722;background:#f6efdd;color:#2b2018;font:16px 'Lilita One',Impact,sans-serif;text-shadow:none;outline:none}
-    .kl input:focus{border-color:#ffb52e;box-shadow:0 0 0 2px #ffb52e66}
-    .kl button{width:100%;margin-top:8px;font-size:15px}
-    .kl-list{display:grid;gap:6px}
-    .kl-rec{display:flex;align-items:center;gap:8px;justify-content:space-between;background:#00000030;border:1px solid #ffffff1f;border-radius:12px;padding:8px 10px}
-    .kl-rec b{display:block;font-size:15px}
-    .kl-rec small,.kl-member small,.kl-title small,.kl-lvl small{display:block;font-size:11px;color:#ddd7ca}
-    .kl-rec button{width:auto;margin:0;flex:none;padding:7px 12px;font-size:13px}
-    .kl-banner{display:flex;align-items:center;gap:10px;background:#00000035;border:1px solid #ffffff24;border-radius:14px;padding:10px}
-    .kl-badge{display:grid;place-items:center;flex:none;min-width:52px;height:48px;padding:0 6px;border-radius:12px;background:linear-gradient(#ffb52e,#d86b12);border:2px solid #fff3cf;font-size:16px;letter-spacing:1px;box-sizing:border-box}
-    .kl-title{flex:1;min-width:0}
-    .kl-title b{display:block;font-size:20px;line-height:1.1;overflow-wrap:anywhere}
-    .kl-lvl{text-align:right;flex:none}
-    .kl-lvl b{display:block;font-size:20px;color:#9be84a}
-    .kl-track{height:12px;border-radius:8px;background:#00000055;border:2px solid #2b2722;margin:9px 0 4px;overflow:hidden}
-    .kl-track i{display:block;height:100%;background:linear-gradient(90deg,#9be84a,#3fb6ff);border-radius:6px}
-    .kl-actions{display:flex;gap:8px}
-    .kl-actions button{flex:1}
-    .kl-hint{font-size:11px;color:#d7d0c2;text-align:center}
-    .kl-members{display:grid;gap:5px}
-    .kl-member{display:flex;align-items:center;gap:8px;background:#00000026;border-radius:10px;padding:6px 8px}
-    .kl-member.me{border:1px solid #9be84a88;background:#2d7a3a45}
-    .kl-ava{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:50%;background:#4450c9;border:2px solid #cdd2ff;font-size:14px}
-    .kl-mname{flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}
-    .kl-mname em{font-style:normal;color:#9be84a;font-size:11px}
-    .kl-member>b{font-size:12px;color:#ffe2a6;flex:none}
-  `;
-  document.head.appendChild(style);
+/* kenyamanan: hemat baterai, cadangan save, konfirmasi jual */
+function atur(){show('<h2>Pengaturan</h2>',[
+[S.hemat?'Mode hemat: nyala':'Mode hemat: mati',()=>{S.hemat=!S.hemat;sun.castShadow=!S.hemat;save();atur()}],
+['Cadangkan',()=>area('Salin dan simpan teks ini',JSON.stringify(S),[ok])],
+['Pulihkan',()=>area('Tempel cadangan','',[['Pulihkan',()=>{try{const o=JSON.parse(val());if(!o.army||!o.b.every(b=>Object.hasOwn(B,b.k))||!o.b.some(b=>b.k=='core'))throw 0;S=o;save();location.reload()}catch(e){say('Cadangan tidak valid')}}],ok])],ok])}
+sun.castShadow=!S.hemat;
+const add0=add;add=(p,t,f,...r)=>add0(p,t,t==='Jual 50%'?()=>show('<p>Jual bangunan ini?</p>',[['Jual',f],['Batal',()=>{}]]):f,...r);
+const ui0=ui;ui=()=>{ui0();if(mode!='village')return;const lf=$('#ctl .lf');add(lf,'Klan',klan);add(lf,'Log Serangan',logSerang);add(lf,'Pencapaian',prestasi);add(lf,'Pengaturan',atur)};
 
-  function addKlanButton() {
-    if (mode !== 'village') return;
-    const rail = document.querySelector('#ctl .lf');
-    if (!rail || rail.querySelector('#klan-btn')) return;
-    const btn = add(rail, 'Klan', () => openPanel(), 0, false, '');
-    btn.id = 'klan-btn';
-    btn.type = 'button';
-    btn.title = 'Buka panel Klan';
-  }
+/* realistis: siang-malam ikut jam HP, hujan memperlambat pasukan */
+const hemi=sc.children.find(o=>o.isHemisphereLight),malam=new T.Color('#14233a'),siang=new T.Color('#3f8f2f');
+function langit(){const d=new Date(),f=Math.max(0,Math.sin((d.getHours()+d.getMinutes()/60-6)/12*Math.PI));
+sun.intensity=.2+.55*f;hemi.intensity=.3+.25*f;sc.background.copy(malam).lerp(siang,f)}
+const pos=new Float32Array(1800).map((_,i)=>i%3==1?Math.random()*20:Math.random()*40-20),geo=new T.BufferGeometry();
+geo.setAttribute('position',new T.BufferAttribute(pos,3));
+const hujan=new T.Points(geo,new T.PointsMaterial({color:'#bfe4ff',size:.12}));hujan.visible=false;sc.add(hujan);
+const spd={};for(const k in U)spd[k]=U[k][6];
+function cuaca(on){hujan.visible=on;for(const k in spd)U[k][6]=spd[k]*(on?.8:1);if(on&&mode!='menu')say('Hujan turun, pasukan melambat 20%')}
+(function tetes(){if(hujan.visible){for(let i=1;i<1800;i+=3)pos[i]=pos[i]<0?20:pos[i]-.4;geo.attributes.position.needsUpdate=true}requestAnimationFrame(tetes)})();
+langit();setInterval(langit,6e4);setInterval(()=>cuaca(Math.random()<.3),18e4);
 
-  const baseUi = window.ui;
-  window.ui = function () {
-    const result = baseUi.apply(this, arguments);
-    addKlanButton();
-    return result;
-  };
+setInterval(()=>{if(mode!='village'||shop||pick||$('#modal').style.display=='grid')return;
+if(kabar){show(`<h2>Desamu diserang saat kamu pergi</h2><p>${kabar}</p>`,[ok]);kabar='';return}
+if(now()<next||now()<(S.shield||0))return;next=now()+24e4+Math.random()*24e4;
+show('<h2>Desamu diserang!</h2>',[['Bertahan',()=>{startBattle(null,true);bt.ai=true}],['Biarkan',()=>say(kena(simRaid()))]])},1000);
+})();
+;(()=>{
+const esc=s=>String(s??'').replace(/[<>&"]/g,''),ok=['Tutup',()=>{}];
+/* HERO FARIKHI (TH7) */
+Object.defineProperty(U,'farikhi',{value:['Farikhi',7,0,0,4000,220,1.8,2.5,'#19f0d0','']});
+const troop0=troop;troop=u=>{const g=troop0(u);if(u.k==='farikhi'){const halo=M(g,new T.TorusGeometry(.3,.05,6,20),'#ffd23a',0,1.3,0);halo.rotation.x=1.57;box(g,.45,.65,.05,'#6a2cff',0,.5,-.18);orb(g,.13,'#19f0d0',.35,.85,.15);g.children.forEach(m=>{m.scale.multiplyScalar(1.8);m.position.multiplyScalar(1.8)})}return g};
+const hit0=hit;hit=(o,n)=>{if(!(o.inv>0))hit0(o,n)};
+function skill(u,dt){u.inv=(u.inv||0)-dt;u.nova=(u.nova??2)-dt;
+if(u.nova<=0){u.nova=5;for(const b of bt.b)if(b.hp&&b.k!=='snare'&&Math.hypot(center(b)[0]-u.x,center(b)[1]-u.y)<4)hit(b,900);u.hp=Math.min(u.max,u.hp+u.max*.08);bt.fx.push({x:u.x,y:u.y,r:4,t:1.5,c:'#19f0d0'})}
+if(!u.tim&&u.hp<u.max*.6){u.tim=1;for(const d of[-.8,0,.8])deploy('tank',u.x+d,u.y+.6);say('Farikhi memanggil Tim Agen AI')}
+if(!u.kebal&&u.hp<u.max*.3){u.kebal=1;u.inv=4;u.q*=2;say('Mode Founder: kebal 4 detik, damage 2×')}}
+const step0=step;step=dt=>{step0(dt);if(bt&&!bt.over&&bt.on)for(const u of[...bt.u])if(u.k==='farikhi')skill(u,dt)};
+const start0=startBattle;startBattle=(v,raid)=>{start0(v,raid);if(!raid&&th()>=7){bt.sp.Farikhi=1;ui()}};
+const cast0=cast;cast=(x,y)=>{if(spell!=='Farikhi')return cast0(x,y);spell=null;if(bt.over||!bt.sp.Farikhi)return ui();
+const o=at(bt.b,Math.floor(x),Math.floor(y));if(o&&o.k!=='snare')return say('Terlalu dekat bangunan');bt.sp.Farikhi=0;deploy('farikhi',x,y);ui()};
 
-  function openPanel(message, kind) {
-    let html = '<div class="kl"><h2>Klan Emberhollow</h2>';
-    if (!data) {
-      html += `<p class="kl-sub">Berdirikan klan atau bergabung dengan klan yang sudah ada. Data klan tersimpan di perangkat ini.</p>
-        <div id="kl-msg" class="kl-msg ${kind || ''}" role="status">${esc(message || '')}</div>
-        <div class="kl-create">
-          <label for="kl-name">Nama klan</label>
-          <input id="kl-name" maxlength="24" placeholder="cth. Penjaga Bara" autocomplete="off">
-          <label for="kl-tag">Tag (2–5 huruf/angka)</label>
-          <input id="kl-tag" maxlength="5" placeholder="BARA" autocomplete="off">
-        </div>
-        <button id="kl-create-btn" class="g" type="button">Berdirikan Klan</button>
-        <h3>Atau gabung klan</h3>
-        <div class="kl-list">${SAMPLE.map((s, i) => `<div class="kl-rec"><div><b>[${esc(s.tag)}] ${esc(s.name)}</b><small>${s.members.length} anggota · Lv${level(s.xp)}</small></div><button data-klan-join="${i}" type="button">Gabung</button></div>`).join('')}</div>`;
-    } else {
-      const members = data.members.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
-      const lvl = level(data.xp), pct = progress(data.xp);
-      const canDonate = typeof S !== 'undefined' && S.e >= 100;
-      html += `<div id="kl-msg" class="kl-msg ${kind || ''}" role="status">${esc(message || '')}</div>
-        <div class="kl-banner">
-          <div class="kl-badge">${esc(data.tag)}</div>
-          <div class="kl-title"><b>${esc(data.name)}</b><small>${esc(data.role)} · ${members.length} anggota</small></div>
-          <div class="kl-lvl"><b>Lv${lvl}</b><small>${data.xp || 0} XP</small></div>
-        </div>
-        <div class="kl-track" title="${500 - ((data.xp || 0) % 500)} XP menuju Lv${lvl + 1}"><i style="width:${pct}%"></i></div>
-        <p class="kl-hint">Donasi 100 emas desa untuk +100 XP klan.</p>
-        <div class="kl-actions">
-          <button id="kl-donate-btn" class="g" type="button"${canDonate ? '' : ' disabled'}>Donasi 100 emas</button>
-          <button id="kl-leave-btn" type="button">Keluar Klan</button>
-        </div>
-        <div class="kl-members"><h3>Anggota</h3>${members.map(m => `<div class="kl-member${m.you ? ' me' : ''}"><span class="kl-ava">${esc((m.name || '?').slice(0, 1).toUpperCase())}</span><span class="kl-mname">${esc(m.name)}${m.you ? ' <em>(Kamu)</em>' : ''}<small>${esc(m.role)}</small></span><b>${m.score || 0} XP</b></div>`).join('')}</div>`;
-    }
-    html += '</div>';
-    show(html, [['Tutup', () => {}]]);
-
-    const byId = id => document.getElementById(id);
-    const msgEl = byId('kl-msg');
-    const note = (text, cls) => { if (msgEl) { msgEl.textContent = text; msgEl.className = 'kl-msg ' + (cls || ''); } };
-
-    if (!data) {
-      const create = () => {
-        const nameEl = byId('kl-name'), tagEl = byId('kl-tag');
-        const name = (nameEl.value || '').trim().replace(/\s+/g, ' ');
-        const tag = (tagEl.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
-        if (name.length < 3) return note('Nama klan minimal 3 huruf.', 'err');
-        if (tag.length < 2) return note('Tag klan harus 2–5 huruf atau angka.', 'err');
-        data = { name, tag, role: 'Pemimpin', xp: 0, members: [{ name: 'Kamu', role: 'Pemimpin', score: 0, you: true }], createdAt: Date.now() };
-        persist();
-        openPanel('Klan [' + tag + '] ' + name + ' berhasil didirikan!', 'ok');
-      };
-      byId('kl-create-btn').onclick = create;
-      [byId('kl-name'), byId('kl-tag')].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } }));
-      document.querySelectorAll('[data-klan-join]').forEach(btn => {
-        btn.onclick = () => {
-          const s = SAMPLE[Number(btn.dataset.klanJoin)];
-          if (!s) return;
-          data = {
-            name: s.name, tag: s.tag, role: 'Anggota', xp: s.xp,
-            members: s.members.map(([name, role, score]) => ({ name, role, score })).concat([{ name: 'Kamu', role: 'Anggota', score: 0, you: true }]),
-            createdAt: Date.now()
-          };
-          persist();
-          openPanel('Kamu bergabung dengan [' + data.tag + '] ' + data.name + '.', 'ok');
-        };
-      });
-    } else {
-      byId('kl-donate-btn').onclick = () => {
-        if (typeof S === 'undefined' || !S) return note('Data desa belum siap.', 'err');
-        if (S.e < 100) return note('Emas desa tidak cukup. Butuh 100 emas.', 'err');
-        S.e -= 100;
-        data.xp = (data.xp || 0) + 100;
-        data.donated = (data.donated || 0) + 100;
-        const me = data.members.find(m => m.you);
-        if (me) me.score = (me.score || 0) + 100;
-        persist();
-        if (typeof save === 'function') save();
-        if (typeof window.ui === 'function') window.ui();
-        openPanel('Donasi 100 emas tercatat. Klan mendapat +100 XP!', 'ok');
-      };
-      byId('kl-leave-btn').onclick = () => {
-        show('<div class="kl"><h2>Keluar dari Klan?</h2><p class="kl-sub">Kamu bisa bergabung lagi atau mendirikan klan baru kapan saja.</p></div>', [
-          ['Batal', () => openPanel()],
-          ['Keluar', () => { data = null; persist(); openPanel('Kamu sudah keluar dari klan.', 'ok'); }]
-        ]);
-      };
-    }
-  }
+/* ONLINE: serang desa pemain lain, peringkat, chat klan */
+async function api(data){const r=await fetch('/api/online',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...S.on,...data})});
+const j=await r.json().catch(()=>({error:'Server online belum aktif'}));if(!r.ok)throw Error(j.error||'Server online belum aktif');return j}
+const coba=f=>()=>f().catch(e=>show(`<p>${esc(e.message)}</p>`,[ok]));
+const isian=ph=>`<input id="in" maxlength="80" placeholder="${ph}" style="user-select:text;width:90%">`;
+function online(){if(!S.on)return show('<h2>Nama pemain</h2>'+isian('Nama lu'),[['Daftar',()=>{S.on={id:crypto.randomUUID(),k:crypto.randomUUID(),nama:esc($('#in').value).slice(0,16)||'Pemain',klan:S.klan||''};save();online()}],ok]);
+coba(menuOnline)()}
+async function menuOnline(){S.on.klan=S.klan||'';
+const j=await api({act:'save',tr:S.tr||0,base:S.b.map(b=>[b.k,b.x,b.y,b.l])});
+show(`<h2>Online: ${esc(S.on.nama)}</h2><p>${j.inbox.map(esc).join('<br>')||'Belum ada yang menyerang.'}</p>`,[
+['Cari lawan',coba(async()=>{if(!used()&&th()<7)return say('Latih pasukan dulu');const {lawan:o}=await api({act:'cari'});if(!o)return say('Belum ada pemain lain');
+const a=o.base.filter(x=>Object.hasOwn(B,x[0])).sort((p,q)=>(q[0]==='core')-(p[0]==='core')),l=a[0][3];
+startBattle({list:a.map(([k,x,y,l])=>spawnB({k,x,y,l})),df:l-1,lv:l,name:esc(o.nama),loot:600*l});bt.lawan=o.id})],
+['Peringkat',coba(async()=>{const {top}=await api({act:'top'});show(`<h2>Peringkat</h2><p>${top.map((t,i)=>`${i+1}. ${esc(t[0])}: ${+t[1]}`).join('<br>')}</p>`,[ok])})],
+['Chat klan',coba(chat)],ok])}
+async function chat(pesan){if(!S.klan)return say('Buat klan dulu lewat tombol Klan');S.on.klan=S.klan;const {isi}=await api({act:'chat',pesan});
+show(`<h2>Chat ${esc(S.klan)}</h2><p>${isi.reverse().map(esc).join('<br>')}</p>${isian('Tulis pesan')}`,[['Kirim',coba(()=>chat($('#in').value))],['Muat ulang',coba(chat)],ok])}
+const fin0=finish;finish=()=>{const baru=!bt.over;fin0();if(baru&&!bt.sim&&bt.lawan)api({act:'lapor',target:bt.lawan,p:pct()}).catch(()=>{})};
+const ui1=ui;ui=()=>{ui1();if(mode==='village')add($('#ctl .lf'),'Online',online,0,0,'g')};
 })();
