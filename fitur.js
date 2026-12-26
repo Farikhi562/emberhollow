@@ -96,3 +96,34 @@ show(`<h2>Chat ${esc(S.klan)}</h2><p>${isi.reverse().map(esc).join('<br>')}</p>$
 const fin0=finish;finish=()=>{const baru=!bt.over;fin0();if(baru&&!bt.sim&&bt.lawan)api({act:'lapor',target:bt.lawan,p:pct()}).catch(()=>{})};
 const ui1=ui;ui=()=>{ui1();if(mode==='village')add($('#ctl .lf'),'Online',online,0,0,'g')};
 })();
+;(()=>{
+const now=()=>Date.now(),ok=['Tutup',()=>{}],bebas=()=>mode==='village'&&!shop&&!pick&&$('#modal').style.display!=='grid';
+const tambah=(e,d)=>{S.e=Math.min(cap(),S.e+e);S.d=Math.min(cap(),S.d+d)};
+/* CoC: mantra Beku & Amarah, kampanye, boost produksi, gerobak jarahan */
+const sb=startBattle;startBattle=(v,raid)=>{sb(v,raid);if(!raid){bt.sp.Beku=1;bt.sp.Amarah=1;ui()}};
+const c1=cast;cast=(x,y)=>{const k=spell;if(k!=='Beku'&&k!=='Amarah')return c1(x,y);spell=null;if(bt.over||!bt.sp[k])return ui();bt.sp[k]=0;bt.on=true;
+if(k==='Beku'){for(const b of bt.b)if(Math.hypot(center(b)[0]-x,center(b)[1]-y)<4)b.cd=5}else for(const u of bt.u)if(Math.hypot(u.x-x,u.y-y)<3.5)u.q*=1.5;
+bt.fx.push({x,y,r:k==='Beku'?4:3.5,t:1,c:k==='Beku'?'#bdefff':'#c04dff'});ui()};
+function kampanye(){const n=S.camp||0;if(n>=7)return say('Kampanye tamat');
+show(`<h2>Kampanye ${n+1}/7</h2><p>Hadiah ${(n+1)*500} emas</p>`,[['Serang',()=>{if(n>th())return say('Butuh Balai Api Lv'+n);if(!used())return say('Latih pasukan dulu');let v;do v=gen();while(v.df!==n);v.name='Kampanye '+(n+1);startBattle(v);bt.camp=n}],ok])}
+const fin=finish;finish=()=>{const baru=!bt.over;fin();if(!baru||bt.sim||bt.camp!==(S.camp||0))return;
+if(pct()>=50||bt.b.some(b=>b.k==='core'&&!b.hp)){tambah((bt.camp+1)*500,0);S.camp=bt.camp+1;save();say('Level kampanye selesai')}};
+function boost(){if(now()<(S.boost||0))return say('Boost masih aktif');if(S.d<100)return say('Kristal tidak cukup');S.d-=100;S.boost=now()+6e5;save();say('Produksi 2× selama 10 menit')}
+setInterval(()=>{if(mode==='village'&&now()<(S.boost||0))for(const b of S.b)if((b.k==='farm'||b.k==='well')&&ready(b))b.s=Math.min(300*b.l,(b.s||0)+2*b.l)},1000);
+function gerobak(){const c=S.log[0];tambah(Math.floor(c.e/2),Math.floor(c.d/2));c.diambil=1;save();say('Setengah jarahan kembali')}
+/* nyaman seharian: filter mata, pengingat istirahat, notifikasi tukang */
+function mata(){const h=new Date().getHours(),on=S.mata===2||(S.mata===1&&(h>=18||h<6));cv.style.filter=on?'sepia(.35) brightness(.88)':''}
+mata();setInterval(mata,6e4);
+let main=0,cek=now();
+setInterval(()=>{if(!document.hidden)main+=5;if(main>=1800&&S.istirahat!==0&&bebas()){main=0;show('<p>Udah 30 menit main. Berdiri bentar, minum, dan istirahatin mata.</p>',[['Oke',()=>{}]])}
+const t=now();if(S.notif&&document.hidden)for(const b of S.b)if(b.done>cek&&b.done<=t)try{new Notification('Emberhollow',{body:B[b.k][0]+' selesai dibangun'})}catch(e){}cek=t},5000);
+function lain(){const c=S.log?.[0];show('<h2>Lainnya</h2>',[['Kampanye',kampanye],['Boost produksi (100 kristal)',boost],
+...(c&&!c.diambil&&(c.e||c.d)?[['Gerobak jarahan',gerobak]]:[]),
+['Nyaman mata: '+['mati','auto','nyala'][S.mata||0],()=>{S.mata=((S.mata||0)+1)%3;save();mata();lain()}],
+['Pengingat istirahat: '+(S.istirahat===0?'mati':'nyala'),()=>{S.istirahat=S.istirahat===0?1:0;save();lain()}],
+['Notifikasi: '+(S.notif?'nyala':'mati'),async()=>{S.notif=!S.notif&&(await window.Notification?.requestPermission())==='granted';save();lain()}],ok])}
+const u0=ui;ui=()=>{u0();if(mode==='village')add($('#ctl .lf'),'Lainnya',lain)};
+/* realistis: bangunan rusak berasap, pasukan terluka melambat */
+const st=step;step=dt=>{st(dt);if(!bt||bt.over||!bt.on)return;for(const u of bt.u)if(u.k!=='farikhi'&&u.hp<u.max*.3)u.slow=Math.max(u.slow,.2);
+if(!bt.sim&&(bt.asap=(bt.asap||0)-dt)<0){bt.asap=.8;for(const b of bt.b)if(b.hp&&b.hp<b.max/2&&b.k!=='wall'&&b.k!=='snare'){const[x,y]=center(b);bt.fx.push({x,y,r:1.4,t:1,c:'#555555'})}}};
+})();
